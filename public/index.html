@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>青农换物圈 · 青岛农业大学以物易物</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;background:#f2f7ee;color:#233}
+header{background:linear-gradient(135deg,#3d9970,#7ac74f);color:#fff;padding:16px;position:sticky;top:0;z-index:9}
+header h1{margin:0;font-size:22px}header p{margin:4px 0 0;font-size:13px;opacity:.92}
+nav{display:flex;gap:6px;overflow-x:auto;padding:10px;background:#fff;position:sticky;top:78px;z-index:8}
+nav button{border:0;background:#e8f3e0;padding:8px 14px;border-radius:999px;white-space:nowrap;cursor:pointer}
+nav button.on{background:#3d9970;color:#fff}
+main{max-width:760px;margin:auto;padding:14px}
+.card{background:#fff;border-radius:16px;padding:16px;margin:12px 0;box-shadow:0 2px 10px #0001}
+.tag{display:inline-block;background:#e8f3e0;color:#2d7a52;border-radius:999px;padding:2px 10px;font-size:12px;margin-right:6px}
+input,select,textarea{width:100%;padding:11px;margin:6px 0;border:1px solid #d5e2cc;border-radius:10px;font-size:15px}
+button.btn{background:#3d9970;color:#fff;border:0;padding:11px 18px;border-radius:10px;cursor:pointer;font-size:15px}
+button.ghost{background:#eef5e8;color:#2d7a52}
+img.item{width:100%;max-height:280px;object-fit:cover;border-radius:12px}
+.small{color:#789;font-size:13px}.warn{background:#fff4e0;border:1px solid #f0c36d;padding:10px 14px;border-radius:12px;font-size:14px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+</style></head><body>
+<header><h1>🌱 青农换物圈</h1><p>青岛农业大学 · 以物易物 · 圈子 · 约饭搭子</p></header>
+<nav id="nav"></nav><main id="app"></main>
+<script>
+let me=null,tab='home';
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+async function api(path,opt={}){const r=await fetch(path,{headers:{'Content-Type':'application/json'},...opt,body:opt.body?JSON.stringify(opt.body):undefined});const d=await r.json();if(!r.ok)throw new Error(d.error||'出错了');return d}
+const tabs=[['home','🏠 首页'],['market','🔁 换物市集'],['publish','➕ 发布'],['circles','👥 圈子'],['board','📌 公告板'],['matches','✨ 智能匹配'],['rank','🏆 排行榜'],['me','🙋 我的']];
+function renderNav(){$('#nav').innerHTML=tabs.map(([k,n])=>`<button class="${tab===k?'on':''}" onclick="go('${k}')">${n}</button>`).join('')+(me?`<button onclick="checkin()">📅 签到</button><button onclick="showNoti()">🔔 通知</button>`:'')}
+function go(t){tab=t;renderNav();views[t]()}
+async function checkin(){try{alert((await api('/api/checkin',{method:'POST',body:{}})).msg)}catch(e){alert(e.message)}}
+async function showNoti(){try{const d=await api('/api/notifications');$('#app').innerHTML='<div class="card"><h3>🔔 通知中心</h3>'+(d.notifications.map(n=>`<p>${esc(n.text)}<br><span class="small">${esc(n.created.slice(0,16).replace('T',' '))}</span></p>`).join('')||'暂无通知')+'</div>'}catch(e){alert(e.message);go('me')}}
+const itemCard=i=>`<div class="card">${i.image?`<img class="item" src="${i.image}">`:''}<h3>${esc(i.title)}</h3>
+<span class="tag">${esc(i.category)}</span><span class="tag">${esc(i.condition||'')}</span><span class="tag">${esc(i.campus||'')}</span>
+<p>想换：<b>${esc(i.want||'随缘')}</b></p><p>${esc(i.description||'')}</p>
+<p class="small">${esc(i.nickname||'')} · ${esc(i.dorm||'')} · ❤ ${i.like_count||i.lc||0} ${i.score?`· 匹配度 ${i.score}（${esc((i.reasons||[]).join('、'))}）`:''}</p>
+<div class="row"><button class="btn" onclick="intent(${i.id})">我想换</button>
+<button class="btn ghost" onclick="like('item',${i.id})">❤ 点赞</button>
+<button class="btn ghost" onclick="detail(${i.id})">详情/留言</button></div></div>`;
+async function intent(id){const m=prompt('说说你拿什么换、在哪见面：');if(m===null)return;try{await api(`/api/items/${id}/intent`,{method:'POST',body:{message:m}});alert('意向已发送，等对方回复')}catch(e){alert(e.message);if(e.message.includes('登录'))go('me')}}
+async function like(t,id){try{await api('/api/like',{method:'POST',body:{target_type:t,target_id:id}});views[tab]()}catch(e){alert(e.message)}}
+async function detail(id){const d=await api('/api/items/'+id);$('#app').innerHTML=itemCard(d.item)+
+`<div class="card"><h3>💬 留言</h3>${d.comments.map(c=>`<p><b>${esc(c.nickname)}</b>：${esc(c.content)}</p>`).join('')||'暂无留言'}
+<input id="cm" placeholder="写留言"><button class="btn" onclick="comment('item',${id})">发送</button></div>`+
+(d.matches.length?'<h3>✨ 智能匹配推荐</h3>'+d.matches.map(itemCard).join(''):'')}
+async function comment(t,id){try{await api('/api/comment',{method:'POST',body:{target_type:t,target_id:id,content:$('#cm').value}});detail(id)}catch(e){alert(e.message)}}
+const views={
+async home(){const d=await api('/api/feed');$('#app').innerHTML=`<div class="warn">⚠️ 安全提示：校内当面交换，勿提前转账，贵重物品约在人多的地方。</div>
+${me&&d.recommend.length?'<h3>🎯 猜你喜欢</h3>'+d.recommend.map(itemCard).join(''):''}
+<h3>🔥 热门交换</h3>${d.items.map(itemCard).join('')||'<div class="card">市集还空着，来发布第一件闲置吧</div>'}
+<h3>📣 校园动态</h3>${d.posts.map(p=>`<div class="card"><span class="tag">${esc(p.board||'圈子')}</span><b>${esc(p.title)}</b><p>${esc(p.content)}</p><p class="small">${esc(p.nickname)}</p></div>`).join('')}`},
+async market(){$('#app').innerHTML=`<div class="card"><div class="row"><input id="q" placeholder="搜索物品/想换什么" style="flex:2">
+<select id="cat" style="flex:1"><option value="">全部分类</option>${['教材','数码','生活用品','运动','服饰','其他'].map(c=>`<option>${c}</option>`).join('')}</select>
+<button class="btn" onclick="search()">搜</button></div></div><div id="list"></div>`;search()},
+publish(){if(!me)return go('me');$('#app').innerHTML=`<div class="card"><h3>➕ 发布闲置</h3>
+<input id="t" placeholder="物品名称*"><select id="c">${['教材','数码','生活用品','运动','服饰','其他'].map(c=>`<option>${c}</option>`).join('')}</select>
+<input id="cond" placeholder="成色，如：九成新"><input id="want" placeholder="想换什么（分类或具体物品，智能匹配靠它）">
+<input id="campus" placeholder="校区" value="${esc(me.campus||'')}"><input id="dorm" placeholder="宿舍区">
+<textarea id="desc" placeholder="描述一下"></textarea><label class="small">实拍图（可选）</label><input type="file" id="img" accept="image/*">
+<button class="btn" onclick="pub()">发布</button></div>`},
+async circles(){const d=await api('/api/circles');$('#app').innerHTML=(me?`<div class="card"><h3>👥 创建圈子</h3>
+<input id="cn" placeholder="圈子名"><input id="cc" placeholder="分类：学习/运动/音乐/游戏/美食/社团"><textarea id="ci" placeholder="简介"></textarea>
+<button class="btn" onclick="mkCircle()">创建</button></div>`:'<div class="card">登录后可创建圈子</div>')+
+d.circles.map(c=>`<div class="card"><h3>${esc(c.name)}</h3><span class="tag">${esc(c.category)}</span><span class="tag">${c.member_count} 人</span>
+<p>${esc(c.intro||'')}</p><p class="small">圈主 ${esc(c.nickname)}</p>
+<button class="btn" onclick="openCircle(${c.id})">进圈看看</button></div>`).join('')},
+async board(){$('#app').innerHTML=`<div class="card"><h3>📌 发公告</h3>
+<select id="bb"><option>失物招领</option><option>拼单</option><option>约饭搭子</option></select>
+<input id="bt" placeholder="标题"><textarea id="bc" placeholder="内容"></textarea>
+<button class="btn" onclick="postBoard()">发布</button></div><div id="blist"></div>`;loadBoard()},
+async matches(){if(!me)return go('me');const d=await api('/api/matches');
+$('#app').innerHTML='<h3>✨ 为你智能匹配</h3>'+(d.groups.map(g=>`<div class="card">你的「<b>${esc(g.item.title)}</b>」匹配到：</div>`+g.matches.map(itemCard).join('')).join('')||'<div class="card">暂无匹配，发布物品并写清想换什么，系统会自动帮你找</div>')},
+async rank(){const d=await api('/api/leaderboard');$('#app').innerHTML='<div class="card"><h3>🏆 积分排行榜</h3>'+
+d.users.map((u,i)=>`<p>${i+1}. ${esc(u.nickname)}（${esc(u.college||'')}）— ${u.points} 分</p>`).join('')+'</div>'},
+async me(){if(!me){$('#app').innerHTML=`<div class="card"><h3>🙋 登录 / 注册</h3>
+<input id="n" placeholder="昵称"><input id="pw" type="password" placeholder="密码（至少6位）">
+<input id="college" placeholder="学院（注册填）"><input id="major" placeholder="专业"><input id="grade" placeholder="年级"><input id="campus" placeholder="校区">
+<div class="row"><button class="btn" onclick="login()">登录</button><button class="btn ghost" onclick="reg()">注册新账号</button></div></div>`;return}
+const d=await api('/api/my');$('#app').innerHTML=`<div class="card"><h3>${esc(me.nickname)}</h3>
+<p>${esc(me.college||'')} ${esc(me.major||'')} ${esc(me.grade||'')} · 积分 ${me.points}</p>
+<button class="btn ghost" onclick="logout()">退出登录</button></div>
+<div class="card"><h3>📥 收到的交换意向</h3>${d.intents.map(t=>`<p>「${esc(t.title)}」— ${esc(t.nickname)}：${esc(t.message)}（${esc(t.status)}）
+${t.status==='待处理'?`<button class="btn" onclick="handle(${t.id},true)">接受</button> <button class="btn ghost" onclick="handle(${t.id},false)">婉拒</button>`:''}</p>`).join('')||'暂无'}</div>
+<div class="card"><h3>🎒 我发布的</h3>${d.items.map(i=>`<p>${esc(i.title)}（${esc(i.status)}）${i.status==='在换'?` <button class="btn ghost" onclick="setStatus(${i.id},'已换出')">标记已换出</button> <button class="btn ghost" onclick="setStatus(${i.id},'已下架')">下架</button>`:''}</p>`).join('')||'暂无'}</div>
+<div class="card"><h3>👥 我的圈子</h3>${d.circles.map(c=>`<p>${esc(c.name)}</p>`).join('')||'还没加入圈子'}</div>`}
+};
+async function search(){const d=await api(`/api/items?q=${encodeURIComponent($('#q').value)}&category=${encodeURIComponent($('#cat').value)}`);
+$('#list').innerHTML=d.items.map(itemCard).join('')||'<div class="card">没找到，换个关键词试试</div>'}
+async function pub(){let image='';const f=$('#img').files[0];
+if(f){image=await new Promise(r=>{const fr=new FileReader();fr.onload=()=>r(fr.result);fr.readAsDataURL(f)})}
+try{const d=await api('/api/items',{method:'POST',body:{title:$('#t').value,category:$('#c').value,condition:$('#cond').value,want:$('#want').value,campus:$('#campus').value,dorm:$('#dorm').value,description:$('#desc').value,image}});
+alert('发布成功！'+(d.matches.length?`智能匹配到 ${d.matches.length} 件可能合适的物品`:'暂无匹配，有合适的会通知你'));go('market')}catch(e){alert(e.message)}}
+async function mkCircle(){try{await api('/api/circles',{method:'POST',body:{name:$('#cn').value,category:$('#cc').value,intro:$('#ci').value}});views.circles()}catch(e){alert(e.message)}}
+async function openCircle(id){const d=await api('/api/circles/'+id);$('#app').innerHTML=`<div class="card"><h3>${esc(d.circle.name)}</h3>
+<p>${esc(d.circle.intro||'')}</p><button class="btn" onclick="join(${id})">${d.joined?'退出圈子':'加入圈子'}</button></div>
+<div class="card"><input id="pt" placeholder="帖子标题"><textarea id="pc" placeholder="说点什么"></textarea>
+<button class="btn" onclick="postCircle(${id})">发帖</button></div>`+
+d.posts.map(p=>`<div class="card"><b>${esc(p.title)}</b><p>${esc(p.content)}</p><p class="small">${esc(p.nickname)}</p>
+<button class="btn ghost" onclick="like('post',${p.id})">❤ 点赞</button></div>`).join('')}
+async function join(id){try{await api(`/api/circles/${id}/join`,{method:'POST',body:{}});openCircle(id)}catch(e){alert(e.message);go('me')}}
+async function postCircle(id){try{await api('/api/posts',{method:'POST',body:{circle_id:id,title:$('#pt').value,content:$('#pc').value}});openCircle(id)}catch(e){alert(e.message)}}
+async function loadBoard(){const d=await api('/api/board');$('#blist').innerHTML=d.posts.map(p=>`<div class="card"><span class="tag">${esc(p.board)}</span><b>${esc(p.title)}</b><p>${esc(p.content)}</p><p class="small">${esc(p.nickname)}</p></div>`).join('')||'<div class="card">暂无公告</div>'}
+async function postBoard(){try{await api('/api/posts',{method:'POST',body:{board:$('#bb').value,title:$('#bt').value,content:$('#bc').value}});loadBoard()}catch(e){alert(e.message);go('me')}}
+async function handle(id,accept){await api(`/api/intents/${id}/handle`,{method:'POST',body:{accept}});views.me()}
+async function setStatus(id,s){await api(`/api/items/${id}/status`,{method:'POST',body:{status:s}});views.me()}
+async function login(){try{me=(await api('/api/login',{method:'POST',body:{nickname:$('#n').value,password:$('#pw').value}})).user;renderNav();go('home')}catch(e){alert(e.message)}}
+async function reg(){try{me=(await api('/api/register',{method:'POST',body:{nickname:$('#n').value,password:$('#pw').value,college:$('#college').value,major:$('#major').value,grade:$('#grade').value,campus:$('#campus').value}})).user;renderNav();go('home')}catch(e){alert(e.message)}}
+async function logout(){await api('/api/logout',{method:'POST',body:{}});me=null;renderNav();go('home')}
+(async()=>{me=(await api('/api/me')).user;renderNav();views.home()})();
+</script></body></html>
